@@ -262,6 +262,8 @@ void addHours(int h) {
 // ---------------------------------------------------------------------------
 ULONGLONG g_lastSlow;
 
+bool g_vkHeld[256];
+
 void tickNoclip() {
     Entity e = mover();
     ENTITY::FREEZE_ENTITY_POSITION(e, TRUE);
@@ -274,9 +276,9 @@ void tickNoclip() {
     float len = sqrtf(dx * dx + dy * dy + dz * dz);
     if (len < 0.01f) return;
     dx /= len, dy /= len, dz /= len;
-    float speed = (keyDown(VK_SHIFT) ? 60.f : 15.f) * MISC::GET_FRAME_TIME();
-    float f = (keyDown('W') ? 1.f : 0.f) - (keyDown('S') ? 1.f : 0.f);
-    float u = (keyDown(VK_SPACE) ? 1.f : 0.f) - (keyDown(VK_CONTROL) ? 1.f : 0.f);
+    float speed = (keyDown(VK_SHIFT) || g_vkHeld[VK_GAMEPAD_LEFT_SHOULDER] ? 60.f : 15.f) * MISC::GET_FRAME_TIME();
+    float f = (keyDown('W') || g_vkHeld[VK_GAMEPAD_DPAD_UP] ? 1.f : 0.f) - (keyDown('S') || g_vkHeld[VK_GAMEPAD_DPAD_DOWN] ? 1.f : 0.f);
+    float u = (keyDown(VK_SPACE) || g_vkHeld[VK_GAMEPAD_A] ? 1.f : 0.f) - (keyDown(VK_CONTROL) || g_vkHeld[VK_GAMEPAD_B] ? 1.f : 0.f);
     if (f == 0 && u == 0) return;
     teleport(e, vec(p.x + dx * f * speed, p.y + dy * f * speed, p.z + dz * f * speed + u * speed));
 }
@@ -515,7 +517,7 @@ void build() {
         action("前进 5 米", [] { step(5, 0); }),
         action("上升 5 米", [] { step(0, 5); }),
         action("下降 5 米", [] { step(0, -5); }),
-        toggle("穿墙飞行(键盘)", &S.noclip, [](bool on) { if (!on) stopNoclip(); }),
+        toggle("穿墙飞行", &S.noclip, [](bool on) { if (!on) stopNoclip(); }),
     }};
     for (int i = 0; i < 3; i++) {
         g_pages[TELEPORT_P].items.push_back(action("保存位置 " + std::to_string(i + 1), [i] {
@@ -587,12 +589,12 @@ volatile LONG g_held[8];
 Key keyOf(DWORD vk) {
     switch (vk) {
         case VK_F4: return K_OPEN;
-        case VK_NUMPAD8: return K_UP;
-        case VK_NUMPAD2: return K_DOWN;
-        case VK_NUMPAD4: return K_LEFT;
-        case VK_NUMPAD6: return K_RIGHT;
-        case VK_NUMPAD5: return K_SELECT;
-        case VK_NUMPAD0: return K_BACK;
+        case VK_NUMPAD8: case VK_UP: return K_UP;
+        case VK_NUMPAD2: case VK_DOWN: return K_DOWN;
+        case VK_NUMPAD4: case VK_LEFT: return K_LEFT;
+        case VK_NUMPAD6: case VK_RIGHT: return K_RIGHT;
+        case VK_NUMPAD5: case VK_RETURN: return K_SELECT;
+        case VK_NUMPAD0: case VK_BACK: return K_BACK;
         case VK_GAMEPAD_DPAD_UP: return K_UP;
         case VK_GAMEPAD_DPAD_DOWN: return K_DOWN;
         case VK_GAMEPAD_DPAD_LEFT: return K_LEFT;
@@ -606,6 +608,7 @@ Key keyOf(DWORD vk) {
 bool g_rbHeld;
 
 void onKey(DWORD vk, WORD, BYTE, BOOL, BOOL, BOOL, BOOL isUpNow) {
+    if (vk < 256) g_vkHeld[vk] = !isUpNow;
     if (vk == VK_GAMEPAD_RIGHT_SHOULDER) g_rbHeld = !isUpNow;
     Key k = keyOf(vk);
     if (k == K_RIGHT && vk == VK_GAMEPAD_DPAD_RIGHT && g_rbHeld) k = K_OPEN;  // RB + d-pad right
@@ -701,7 +704,7 @@ void draw() {
         if (!right.empty()) drawText(right.c_str(), X + W - 0.008f, y + 0.005f, TS, rc, 2);
     }
     drawRect(X, y, W, 0.026f, 0x07080CF0);
-    drawText("十字键移动 左右调整 A选择 B返回", X + W / 2, y + 0.005f, 0.014f, kDim, 1);
+    drawText("十字键/方向键移动 A/回车选择 B/退格返回", X + W / 2, y + 0.005f, 0.014f, kDim, 1);
 }
 
 void drawHud() {
@@ -802,6 +805,8 @@ void scriptMain() {
         tickHeld();
         if (g_open) {
             draw();
+            blockGameInput(VH_BLOCK_PAD_NAV | VH_BLOCK_KEYBOARD);
+        } else if (S.noclip) {
             blockGameInput(VH_BLOCK_PAD_NAV);
         }
         drawHud();
